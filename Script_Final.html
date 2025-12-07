@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visualisation WMS - RGB, NDWI, Colormap</title>
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            min-height: 100vh;
+            padding: 20px;
+            color: #333;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+            position: relative;
+            transition: all 0.3s ease;
+        }
+        
+        .fullscreen-mode {
+            position: fixed !important;
+            top: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            bottom: 0 !important;
+            width: 100vw !important;
+            height: 100vh !important;
+            max-width: 100% !important;
+            max-height: 100% !important;
+            border-radius: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            z-index: 9999 !important;
+            overflow: hidden !important;
+        }
+        
+        .fullscreen-mode header {
+            padding: 15px 20px;
+        }
+        
+        .fullscreen-mode .content {
+            min-height: calc(100vh - 70px) !important;
+            height: calc(100vh - 70px) !important;
+        }
+        
+        .fullscreen-mode .map-container {
+            height: 100% !important;
+        }
+        
+        .fullscreen-mode .sidebar {
+            overflow-y: auto;
+            max-height: 100%;
+        }
+        
+        header {
+            background: linear-gradient(135deg, #2c3e50 0%, #3498db 100%);
+            color: white;
+            padding: 25px 30px;
+            text-align: center;
+        }
+        
+        h1 {
+            font-size: 28px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+        
+        .subtitle {
+            font-size: 16px;
+            opacity: 0.9;
+            font-weight: 300;
+        }
+        
+        .content {
+            display: flex;
+            min-height: 600px;
+        }
+        
+        .sidebar {
+            width: 300px;
+            background: #f8f9fa;
+            padding: 25px;
+            border-right: 1px solid #eaeaea;
+            transition: all 0.3s ease;
+        }
+        
+        .map-container {
+            flex: 1;
+            position: relative;
+        }
+        
+        #map {
+            width: 100%;
+            height: 100%;
+        }
+        
+        .control-group {
+            margin-bottom: 25px;
+        }
+        
+        .control-title {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 15px;
+            color: #2c3e50;
+            padding-bottom: 8px;
+            border-bottom: 2px solid #3498db;
+        }
+        
+        .layer-option {
+            display: flex;
+            align-items: center;
+            margin-bottom: 12px;
+            padding: 12px 15px;
+            background: white;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 2px solid #eaeaea;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .layer-option:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+            border-color: #3498db;
+        }
+        
+        .layer-option.active {
+            border-color: #3498db;
+            background: #e1f0fa;
+        }
+        
+        .layer-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            margin-right: 12px;
+            flex-shrink: 0;
+        }
+        
+        .layer-info {
+            flex: 1;
+        }
+        
+        .layer-name {
+            font-weight: 600;
+            margin-bottom: 4px;
+            color: #2c3e50;
+        }
+        
+        .layer-desc {
+            font-size: 13px;
+            color: #666;
+        }
+        
+        /* Boutons outils */
+        .tool-buttons {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            margin-top: 10px;
+        }
+        
+        .tool-btn {
+            background: white;
+            border: 2px solid #3498db;
+            color: #3498db;
+            border-radius: 6px;
+            padding: 10px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 40px;
+        }
+        
+        .tool-btn:hover {
+            background: #3498db;
+            color: white;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(52, 152, 219, 0.3);
+        }
+        
+        .opacity-control {
+            margin-top: 15px;
+        }
+        
+        .opacity-control label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 500;
+            color: #2c3e50;
+        }
+        
+        .opacity-slider {
+            width: 100%;
+            height: 6px;
+            -webkit-appearance: none;
+            background: #e0e0e0;
+            border-radius: 3px;
+            outline: none;
+        }
+        
+        .opacity-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #3498db;
+            cursor: pointer;
+            border: 2px solid white;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+        
+        .info-panel {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 20px;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.08);
+        }
+        
+        .info-title {
+            font-weight: 600;
+            margin-bottom: 10px;
+            color: #2c3e50;
+        }
+        
+        .coordinates {
+            position: absolute;
+            bottom: 15px;
+            left: 15px;
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 13px;
+            z-index: 1000;
+            font-family: monospace;
+            backdrop-filter: blur(5px);
+        }
+        
+        .attribution {
+            margin-top: 15px;
+            font-size: 12px;
+            color: #777;
+            text-align: center;
+        }
+        
+        /* Loading animation */
+        @keyframes pulse {
+            0% { opacity: 0.6; }
+            50% { opacity: 1; }
+            100% { opacity: 0.6; }
+        }
+        
+        .loading-indicator {
+            animation: pulse 1.5s infinite;
+            background: linear-gradient(90deg, #3498db, #2ecc71);
+            height: 3px;
+            width: 0;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1002;
+            transition: width 0.3s ease;
+        }
+        
+        /* Panel de légende */
+        .legend-panel {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.15);
+            z-index: 1000;
+            max-width: 250px;
+            overflow: hidden;
+            border: 1px solid #eaeaea;
+        }
+        
+        .legend-header {
+            background: #2c3e50;
+            color: white;
+            padding: 12px 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .legend-title {
+            font-weight: 600;
+            font-size: 14px;
+        }
+        
+        .legend-close {
+            background: transparent;
+            border: none;
+            color: white;
+            font-size: 18px;
+            cursor: pointer;
+            padding: 0;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.3s;
+            line-height: 1;
+        }
+        
+        .legend-close:hover {
+            background: rgba(255,255,255,0.1);
+        }
+        
+        .legend-content {
+            padding: 15px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        
+        /* Items de légende */
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+            padding: 5px;
+            border-radius: 4px;
+            transition: background 0.3s;
+        }
+        
+        .legend-item:hover {
+            background: #f8f9fa;
+        }
+        
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 3px;
+            margin-right: 10px;
+            border: 1px solid #ddd;
+            flex-shrink: 0;
+        }
+        
+        .legend-label {
+            font-size: 12px;
+            color: #555;
+            flex: 1;
+        }
+        
+        /* Styles pour notifications */
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+            padding: 15px 20px;
+            z-index: 2000;
+            transform: translateX(100%);
+            opacity: 0;
+            transition: all 0.3s ease;
+            border-left: 4px solid #3498db;
+            max-width: 300px;
+        }
+        
+        .notification.show {
+            transform: translateX(0);
+            opacity: 1;
+        }
+        
+        .notification.success {
+            border-left-color: #2ecc71;
+        }
+        
+        .notification.error {
+            border-left-color: #e74c3c;
+        }
+        
+        .notification.info {
+            border-left-color: #3498db;
+        }
+        
+        .notification-content {
+            display: flex;
+            align-items: center;
+        }
+        
+        .notification-content span {
+            font-size: 14px;
+            color: #333;
+        }
+        
+        .fullscreen-btn {
+            position: relative;
+        }
+        
+        .fullscreen-btn::after {
+            content: '⛶';
+            transition: all 0.3s;
+        }
+        
+        .fullscreen-mode .fullscreen-btn::after {
+            content: '⛶';
+            transform: rotate(180deg);
+        }
+        
+        @media (max-width: 900px) {
+            .content {
+                flex-direction: column;
+            }
+            
+            .sidebar {
+                width: 100%;
+                border-right: none;
+                border-bottom: 1px solid #eaeaea;
+            }
+            
+            .map-container {
+                height: 500px;
+            }
+            
+            .tool-buttons {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            
+            .legend-panel {
+                max-width: 200px;
+                top: 10px;
+                right: 10px;
+            }
+            
+            .notification {
+                left: 10px;
+                right: 10px;
+                max-width: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Loading Indicator -->
+        <div id="loadingIndicator" class="loading-indicator"></div>
+        
+        <header>
+            <h1>Visualisation de Données Géospatiales</h1>
+            <p class="subtitle">Couches RGB, NDWI et Colormap</p>
+        </header>
+        
+        <div class="content">
+            <div class="sidebar">
+                <!-- Logo amélioré -->
+                <div style="text-align: center; margin-bottom: 20px; padding-bottom: 15px; border-bottom: 2px solid #3498db; background: linear-gradient(135deg, #f8f9fa, #ffffff); padding: 15px; border-radius: 8px; box-shadow: 0 3px 10px rgba(0,0,0,0.05);">
+                    <img src="iav logo.jfif" alt="Logo IAV" style="height: 60px; width: auto; margin-bottom: 10px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.1));">
+                    <div>
+                        <div style="font-weight: bold; color: #2c3e50; font-size: 16px; margin-bottom: 4px;">Institut Agronomique et Vétérinaire Hassan 2</div>
+                        <div style="font-size: 12px; color: #3498db; font-weight: 500; letter-spacing: 0.5px;">Filière Science Géomatique et Ingénieurie Topographique</div>
+                        <div style="font-size: 11px; color: #666; margin-top: 3px;">Projet de Web Mapping - Année 2025</div>
+                    </div>
+                </div>
+                
+                <div class="control-group">
+                    <div class="control-title">Couches WMS</div>
+                    
+                    <div class="layer-option active" data-layer="rgb">
+                        <div class="layer-color" style="background: linear-gradient(135deg, #ff0000, #00ff00, #0000ff);"></div>
+                        <div class="layer-info">
+                            <div class="layer-name">Imagerie RGB</div>
+                            <div class="layer-desc">Vue en couleurs naturelles</div>
+                        </div>
+                    </div>
+                    
+                    <div class="layer-option" data-layer="ndwi">
+                        <div class="layer-color" style="background: linear-gradient(135deg, #00441b, #41ab5d, #238b45, #74c476, #a1d99b, #e5f5e0);"></div>
+                        <div class="layer-info">
+                            <div class="layer-name">Indice NDWI</div>
+                            <div class="layer-desc">Eau et humidité</div>
+                        </div>
+                    </div>
+                    
+                    <div class="layer-option" data-layer="colormap">
+                        <div class="layer-color" style="background: linear-gradient(135deg, #ff0000, #ffff00, #00ff00);"></div>
+                        <div class="layer-info">
+                            <div class="layer-name">Carte de Couleurs</div>
+                            <div class="layer-desc">Classification thématique</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="control-group">
+                    <div class="control-title">Réglages</div>
+                    
+                    <div class="opacity-control">
+                        <label for="opacity">Opacité de la couche:</label>
+                        <input type="range" id="opacity" class="opacity-slider" min="0" max="1" step="0.1" value="1">
+                    </div>
+                </div>
+                
+                <div class="control-group">
+                    <div class="control-title">Outils de navigation</div>
+                    
+                    <div class="tool-buttons">
+                        <button class="tool-btn" onclick="zoomIn()" title="Zoom avant">
+                            <span>+</span>
+                        </button>
+                        <button class="tool-btn" onclick="zoomOut()" title="Zoom arrière">
+                            <span>-</span>
+                        </button>
+                        <button class="tool-btn" onclick="resetView()" title="Vue initiale">
+                            <span>⟳</span>
+                        </button>
+                        <button class="tool-btn fullscreen-btn" onclick="toggleFullscreen()" title="Plein écran">
+                            <span>⛶</span>
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="info-panel">
+                    <div class="info-title">Informations</div>
+                    <p>Sélectionnez une couche pour l'afficher sur la carte. Utilisez le curseur pour ajuster l'opacité.</p>
+                </div>
+                
+                <div class="attribution">
+                    Données WMS chargées depuis votre serveur
+                </div>
+            </div>
+            
+            <div class="map-container">
+                <div id="map"></div>
+                <div class="coordinates" id="coordinates">Lat: 0.0000, Lng: 0.0000</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Panel de légende -->
+    <div id="legendPanel" class="legend-panel">
+        <div class="legend-header">
+            <span class="legend-title">Légende</span>
+            <button class="legend-close" onclick="toggleLegend()">×</button>
+        </div>
+        <div id="legendContent" class="legend-content">
+            <!-- Contenu de la légende généré dynamiquement -->
+        </div>
+    </div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <script>
+        // Initialisation de la carte
+        const map = L.map('map').setView([33.98237, -6.86791], 16);
+        
+        // Ajout de la couche de base (OpenStreetMap)
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        }).addTo(map);
+        
+        // Configuration des couches WMS
+        const wmsLayers = {
+            rgb: L.tileLayer.wms('http://localhost:8080/geoserver/wms', {
+                layers: 'cogFinal',
+                format: 'image/png',
+                transparent: true,
+                version: '1.3.0',
+                attribution: 'Couche RGB'
+            }),
+            
+            ndwi: L.tileLayer.wms('http://localhost:8080/geoserver/wms', {
+                layers: 'NDWIGEOCOG1',
+                format: 'image/png',
+                transparent: true,
+                version: '1.3.0',
+                attribution: 'Indice NDWI'
+            }),
+            
+            colormap: L.tileLayer.wms('http://localhost:8080/geoserver/wms', {
+                layers: 'carte_thematiquefinaeCOG',
+                format: 'image/png',
+                transparent: true,
+                version: '1.3.0',
+                attribution: 'Carte de couleurs'
+            })
+        };
+        
+        // Variables pour gérer l'état des couches
+        let activeLayer = null;
+        const layerOptions = document.querySelectorAll('.layer-option');
+        const opacitySlider = document.getElementById('opacity');
+        
+        // Fonction pour activer une couche avec animation
+        function activateLayer(layerId) {
+            // Désactiver toutes les couches avec fondu
+            Object.values(wmsLayers).forEach(layer => {
+                if (map.hasLayer(layer)) {
+                    layer.setOpacity(0); // Fade out
+                    setTimeout(() => map.removeLayer(layer), 500);
+                }
+            });
+            
+            // Retirer la classe active de toutes les options
+            layerOptions.forEach(option => {
+                option.classList.remove('active');
+            });
+            
+            // Activer la couche sélectionnée
+            if (layerId && wmsLayers[layerId]) {
+                setTimeout(() => {
+                    wmsLayers[layerId].addTo(map);
+                    wmsLayers[layerId].setOpacity(0);
+                    wmsLayers[layerId].bringToFront();
+                    
+                    // Animation fondu entrant
+                    let opacity = 0;
+                    const fadeIn = setInterval(() => {
+                        opacity += 0.1;
+                        wmsLayers[layerId].setOpacity(Math.min(opacity, opacitySlider.value));
+                        if (opacity >= opacitySlider.value) {
+                            clearInterval(fadeIn);
+                        }
+                    }, 50);
+                    
+                    activeLayer = wmsLayers[layerId];
+                    
+                    // Ajouter la classe active à l'option correspondante
+                    document.querySelector(`.layer-option[data-layer="${layerId}"]`).classList.add('active');
+                    
+                    // Mettre à jour la légende
+                    updateLegend(layerId);
+                    
+                    // Notification
+                    showNotification(`Couche ${layerId.toUpperCase()} activée`, 'success');
+                }, 500);
+            }
+        }
+        
+        // Événements pour les options de couches
+        layerOptions.forEach(option => {
+            option.addEventListener('click', function() {
+                const layerId = this.getAttribute('data-layer');
+                activateLayer(layerId);
+            });
+        });
+        
+        // Événement pour le contrôle d'opacité
+        opacitySlider.addEventListener('input', function() {
+            if (activeLayer) {
+                activeLayer.setOpacity(this.value);
+            }
+        });
+        
+        // Affichage des coordonnées
+        map.on('mousemove', function(e) {
+            const { lat, lng } = e.latlng;
+            document.getElementById('coordinates').textContent = 
+                `Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}`;
+        });
+        
+        // Fonctions de navigation
+        function zoomIn() {
+            map.zoomIn();
+            showNotification('Zoom avant', 'info');
+        }
+        
+        function zoomOut() {
+            map.zoomOut();
+            showNotification('Zoom arrière', 'info');
+        }
+        
+        function resetView() {
+            map.setView([33.98237, -6.86791], 16);
+            showNotification('Vue réinitialisée', 'info');
+        }
+        
+        // FONCTION CORRIGÉE POUR PLEIN ÉCRAN
+        function toggleFullscreen() {
+            const container = document.querySelector('.container');
+            
+            // Vérifier si on est déjà en plein écran
+            const isFullscreen = document.fullscreenElement || 
+                                document.webkitFullscreenElement || 
+                                document.mozFullScreenElement || 
+                                document.msFullscreenElement;
+            
+            if (!isFullscreen) {
+                // Entrer en plein écran
+                if (container.requestFullscreen) {
+                    container.requestFullscreen();
+                } else if (container.webkitRequestFullscreen) {
+                    container.webkitRequestFullscreen();
+                } else if (container.mozRequestFullScreen) {
+                    container.mozRequestFullScreen();
+                } else if (container.msRequestFullscreen) {
+                    container.msRequestFullscreen();
+                }
+            } else {
+                // Quitter le plein écran
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                } else if (document.webkitExitFullscreen) {
+                    document.webkitExitFullscreen();
+                } else if (document.mozCancelFullScreen) {
+                    document.mozCancelFullScreen();
+                } else if (document.msExitFullscreen) {
+                    document.msExitFullscreen();
+                }
+            }
+        }
+        
+        // Gérer les changements de mode plein écran
+        document.addEventListener('fullscreenchange', handleFullscreenChange);
+        document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+        document.addEventListener('mozfullscreenchange', handleFullscreenChange);
+        document.addEventListener('MSFullscreenChange', handleFullscreenChange);
+        
+        function handleFullscreenChange() {
+            const container = document.querySelector('.container');
+            const isFullscreen = document.fullscreenElement || 
+                                document.webkitFullscreenElement || 
+                                document.mozFullScreenElement || 
+                                document.msFullscreenElement;
+            
+            if (isFullscreen) {
+                container.classList.add('fullscreen-mode');
+                showNotification('Mode plein écran activé', 'success');
+            } else {
+                container.classList.remove('fullscreen-mode');
+                showNotification('Mode plein écran désactivé', 'info');
+            }
+            
+            // Redimensionner la carte
+            setTimeout(() => {
+                map.invalidateSize();
+            }, 100);
+        }
+        
+        // Notification toast
+        function showNotification(message, type = 'info') {
+            // Supprimer les notifications existantes
+            document.querySelectorAll('.notification').forEach(n => n.remove());
+            
+            const notification = document.createElement('div');
+            notification.className = `notification ${type}`;
+            notification.innerHTML = `
+                <div class="notification-content">
+                    <span>${message}</span>
+                </div>
+            `;
+            
+            document.body.appendChild(notification);
+            
+            // Animation d'entrée
+            setTimeout(() => notification.classList.add('show'), 10);
+            
+            // Supprimer après 3 secondes
+            setTimeout(() => {
+                notification.classList.remove('show');
+                setTimeout(() => notification.remove(), 300);
+            }, 3000);
+        }
+        
+        // Légende dynamique
+        function updateLegend(layerId) {
+            const legendContent = document.getElementById('legendContent');
+            let legendHTML = '';
+            
+            switch(layerId) {
+                case 'rgb':
+                    legendHTML = `
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: #ff0000"></div>
+                            <div class="legend-label">Canal Rouge</div>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: #00ff00"></div>
+                            <div class="legend-label">Canal Vert</div>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: #0000ff"></div>
+                            <div class="legend-label">Canal Bleu</div>
+                        </div>
+                    `;
+                    break;
+                    
+                case 'ndwi':
+                    legendHTML = `
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: #e5f5e0"></div>
+                            <div class="legend-label">Sec extrême</div>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: #a1d99b"></div>
+                            <div class="legend-label">Sec</div>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: #74c476"></div>
+                            <div class="legend-label">Semi-sec</div>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: #238b45"></div>
+                            <div class="legend-label">Neutre</div>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: #41ab5d"></div>
+                            <div class="legend-label">Humide</div>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: #00441b"></div>
+                            <div class="legend-label">Très humide</div>
+                        </div>
+                    `;
+                    break;
+                    
+                case 'colormap':
+                    legendHTML = `
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: #13611b"></div>
+                            <div class="legend-label">Végétation</div>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: #ffffff"></div>
+                            <div class="legend-label">routes</div>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: #d2b48c"></div>
+                            <div class="legend-label">Sol nu</div>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: #b52725"></div>
+                            <div class="legend-label">Batiments</div>
+                        </div>                        
+			<div class="legend-item">
+                            <div class="legend-color" style="background: #006400"></div>
+                            <div class="legend-label">Espaces verts</div>
+                        </div>
+                    `;
+                    break;
+            }
+            
+            legendContent.innerHTML = legendHTML;
+        }
+        
+        function toggleLegend() {
+            const legendPanel = document.getElementById('legendPanel');
+            const isVisible = legendPanel.style.display !== 'none';
+            legendPanel.style.display = isVisible ? 'none' : 'block';
+            
+            showNotification(
+                `Légende ${isVisible ? 'masquée' : 'affichée'}`,
+                'info'
+            );
+        }
+        
+        // Gestion du chargement
+        function showLoading() {
+            const indicator = document.getElementById('loadingIndicator');
+            indicator.style.width = '100%';
+        }
+        
+        function hideLoading() {
+            const indicator = document.getElementById('loadingIndicator');
+            indicator.style.width = '0';
+        }
+        
+        // Écouteurs d'événements pour le chargement
+        map.on('load', hideLoading);
+        map.on('loading', showLoading);
+        
+        // Initialisation
+        activateLayer('rgb');
+        updateLegend('rgb');
+        
+        // Afficher une notification de bienvenue
+        setTimeout(() => {
+            showNotification('Application Web Mapping chargée avec succès!', 'success');
+        }, 1000);
+    </script>
+</body>
+</html>
